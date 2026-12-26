@@ -1,0 +1,78 @@
+name: Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Add Visual Studio MSBuild to PATH
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Test extension navigation
+        shell: pwsh
+        run: dotnet run --project tests/CustomExtensionNavigation.Tests/CustomExtensionNavigation.Tests.csproj --configuration Release
+
+      - name: Rebuild Release solution
+        shell: pwsh
+        run: msbuild .\ContextMenuManager.sln /restore /m /t:Rebuild /p:Configuration=Release '/p:Platform=Any CPU'
+
+      - name: Verify release output
+        shell: pwsh
+        run: |
+          $output = Join-Path $PWD 'ContextMenuManager\bin\Release'
+          $required = @(
+            (Join-Path $output 'ContextMenuManager.exe'),
+            (Join-Path $output 'ContextMenuManager.exe.config'),
+            (Join-Path $output 'Config\Languages\zh-CN.ini')
+          )
+          foreach ($path in $required) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Expected build output is missing: $path"
+            }
+          }
+
+          $expectedLanguages = @(
+            'zh-TW.ini', 'ru-RU.ini', 'pt-BR.ini', 'ko-KR.ini', 'ja-JP.ini',
+            'en-US.ini', 'de-DE.ini', 'ar-DZ عربية'
+          )
+          foreach ($language in $expectedLanguages) {
+            $path = Join-Path $output "Config\Languages\$language"
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Expected language file is missing: $path"
+            }
+          }
+
+          $webDictionaries = Join-Path $output 'Config\Dictionaries\Web'
+          if (Test-Path -LiteralPath (Join-Path $webDictionaries 'AppLanguageDic.ini')) {
+            throw 'AppLanguageDic.ini must not be copied to Web dictionaries.'
+          }
+          $expectedWebFiles = @('GuidInfosDic.ini', 'UwpModeItemsDic.xml', 'EnhanceMenusDic.xml', 'DetailedEditDic.xml')
+          foreach ($file in $expectedWebFiles) {
+            $path = Join-Path $webDictionaries $file
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Expected Web dictionary file is missing: $path"
+            }
+          }
+
+          if ((git status --porcelain).Length -ne 0) {
+            throw 'Build changed tracked or untracked working-tree files.'
+          }
+
+      - name: Upload Release artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ContextMenuManager-Release-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            ContextMenuManager/bin/Release/ContextMenuManager.exe
+            ContextMenuManager/bin/Release/ContextMenuManager.exe.config
+            ContextMenuManager/bin/Release/Config/
