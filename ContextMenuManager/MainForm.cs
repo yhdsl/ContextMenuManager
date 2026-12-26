@@ -342,8 +342,35 @@ namespace ContextMenuManager
         private void SwitchTypeItem()
         {
             shellList.Scene = (ShellList.Scenes)TypeShellScenes[SideBar.SelectedIndex];
+            bool customExtension = shellList.Scene == ShellList.Scenes.CustomExtension;
+            if(customExtension) shellList.RefreshCustomExtensionCandidates();
             shellList.LoadItems();
             shellList.Visible = true;
+            if(customExtension) shellList.FocusCustomExtensionSelector();
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            Keys key = keyData & Keys.KeyCode;
+            Keys modifiers = keyData & Keys.Modifiers;
+            if((key == Keys.Left || key == Keys.Right) && (modifiers == Keys.None || modifiers == Keys.Control)
+                && shellList.Visible && shellList.Scene == ShellList.Scenes.CustomExtension && Form.ActiveForm == this)
+            {
+                for(Control control = Control.FromChildHandle(msg.HWnd); control != null; control = control.Parent)
+                {
+                    if(control is TextBoxBase || control is ComboBox || control is ToolStrip || control.ContextMenuStrip?.Visible == true)
+                        return base.ProcessCmdKey(ref msg, keyData);
+                }
+
+                if(shellList.NavigateCustomExtension(key == Keys.Left ? -1 : 1, modifiers == Keys.Control, out bool blocked))
+                {
+                    this.SuspendMainBodyWhenMove = shellList.Controls.Count > 50;
+                    StatusBar.Text = AppString.StatusBar.CustomExtension;
+                }
+                else if(blocked) StatusBar.Text = AppString.StatusBar.CustomExtensionReadFailed;
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
         }
 
         private void SwitchOtherRuleItem()

@@ -74,11 +74,27 @@ namespace BluePointLilac.Controls
         {
             this.SuspendLayout();
             item.Parent = this;
-            item.MouseEnter += (sender, e) => HoveredItem = item;
-            this.MouseWheel += (sender, e) => item.ContextMenuStrip?.Close();
-            void ResizeItem() => item.Width = Owner.Width - item.Margin.Horizontal;
-            Owner.Resize += (sender, e) => ResizeItem();
-            ResizeItem();
+            MyListBox owner = Owner;
+            void HoverItem(object sender, EventArgs e) => HoveredItem = item;
+            void CloseMenu(object sender, MouseEventArgs e) => item.ContextMenuStrip?.Close();
+            void ResizeItem(object sender, EventArgs e) => item.Width = owner.Width - item.Margin.Horizontal;
+            void DetachItem(object sender, EventArgs e)
+            {
+                if(item.Parent == this && !item.IsDisposed) return;
+                item.MouseEnter -= HoverItem;
+                this.MouseWheel -= CloseMenu;
+                owner.Resize -= ResizeItem;
+                item.ParentChanged -= DetachItem;
+                item.Disposed -= DetachItem;
+                if(hoveredItem == item) hoveredItem = null;
+            }
+
+            item.MouseEnter += HoverItem;
+            this.MouseWheel += CloseMenu;
+            owner.Resize += ResizeItem;
+            item.ParentChanged += DetachItem;
+            item.Disposed += DetachItem;
+            ResizeItem(this, EventArgs.Empty);
             this.ResumeLayout();
         }
 

@@ -2,7 +2,7 @@
 using BluePointLilac.Methods;
 using ContextMenuManager.Methods;
 using System;
-using System.Collections.Generic;
+using System.Linq;
 
 namespace ContextMenuManager.Controls
 {
@@ -14,22 +14,19 @@ namespace ContextMenuManager.Controls
             set => Selected = value?.Trim();
         }
 
-        public FileExtensionDialog()
+        public FileExtensionDialog(string[] candidateList = null)
         {
             this.CanEdit = true;
             this.Title = AppString.Dialog.SelectExtension;
-            List<string> items = new List<string>();
-            using(var key = RegistryEx.GetRegistryKey(FileExtension.FILEEXTSPATH))
+            try
             {
-                if(key != null)
-                {
-                    foreach(string keyName in key.GetSubKeyNames())
-                    {
-                        if(keyName.StartsWith(".")) items.Add(keyName.Substring(1));
-                    }
-                }
+                this.Items = (candidateList ?? CustomExtensionNavigation.GetExtensions())
+                    .Select(extension => extension.Substring(1)).ToArray();
             }
-            this.Items = items.ToArray();
+            catch(Exception ex) when(CustomExtensionNavigation.IsRegistryReadError(ex))
+            {
+                this.Items = new string[0];
+            }
         }
 
         protected override bool RunDialog(IntPtr hwndOwner)

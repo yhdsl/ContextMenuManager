@@ -26,9 +26,7 @@ namespace ContextMenuManager.Controls
                         {
                             using(RegistryKey key = cmKey.OpenSubKey(keyName))
                             {
-                                if(!GuidEx.TryParse(key.GetValue("")?.ToString(), out Guid guid))
-                                    GuidEx.TryParse(keyName, out guid);
-                                if(!guid.Equals(Guid.Empty))
+                                if(TryGetGuid(key, keyName, out Guid guid))
                                     dic.Add(key.Name, guid);
                             }
                         }
@@ -37,6 +35,15 @@ namespace ContextMenuManager.Controls
                 }
             }
             return dic;
+        }
+
+        internal static bool TryGetGuid(RegistryKey key, string keyName, out Guid guid)
+        {
+            guid = Guid.Empty;
+            if(key == null) return false;
+            if(!GuidEx.TryParse(key.GetValue("")?.ToString(), out guid))
+                GuidEx.TryParse(keyName, out guid);
+            return !guid.Equals(Guid.Empty);
         }
 
         public static readonly string[] DdhParts = { "DragDropHandlers", "-DragDropHandlers" };

@@ -107,6 +107,7 @@ namespace ContextMenuManager.Methods
             public static string UnknownType { get; set; }
             public static string MenuAnalysis { get; set; }
             public static string CustomExtension { get; set; }
+            public static string CustomExtensionReadFailed { get; set; }
             public static string PerceivedType { get; set; }
             public static string DirectoryType { get; set; }
             public static string EnhanceMenu { get; set; }

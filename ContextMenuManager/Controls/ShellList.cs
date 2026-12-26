@@ -147,6 +147,7 @@ namespace ContextMenuManager.Controls
         }
 
         private static string CurrentExtension = null;
+        private string[] customExtensions;
         private static string CurrentDirectoryType = null;
         private static string CurrentPerceivedType = null;
         public static string CurrentCustomRegPath = null;
@@ -172,9 +173,53 @@ namespace ContextMenuManager.Controls
 
         public Scenes Scene { get; set; }
 
+        internal bool RefreshCustomExtensionCandidates()
+        {
+            try
+            {
+                customExtensions = CustomExtensionNavigation.GetExtensions();
+                return true;
+            }
+            catch(Exception ex) when(CustomExtensionNavigation.IsRegistryReadError(ex))
+            {
+                customExtensions = null;
+                return false;
+            }
+        }
+
+        internal bool NavigateCustomExtension(int direction, bool skipEmpty, out bool blocked)
+        {
+            blocked = customExtensions == null && !RefreshCustomExtensionCandidates();
+            if(blocked) return false;
+
+            Func<string, ExtensionContent> probe = skipEmpty ? (Func<string, ExtensionContent>)CustomExtensionNavigation.Probe : null;
+            string target = CustomExtensionNavigationSelector.FindTarget(customExtensions, CurrentExtension, direction, probe, out blocked);
+            if(StringComparer.OrdinalIgnoreCase.Equals(target, CurrentExtension)) return false;
+            SwitchCustomExtension(target);
+            return true;
+        }
+
+        private void SwitchCustomExtension(string extension)
+        {
+            CurrentExtension = extension;
+            this.ClearItems();
+            this.LoadItems();
+            this.FocusCustomExtensionSelector();
+        }
+
+        internal void FocusCustomExtensionSelector()
+        {
+            if(Controls.Count > 0 && Controls[0] is SelectItem selector && selector.Scene == Scenes.CustomExtension)
+            {
+                selector.Focus();
+                Owner.ScrollControlIntoView(selector);
+            }
+        }
+
         public void LoadItems()
         {
             string scenePath = null;
+            string[] customExtensionPaths = null;
             switch(Scene)
             {
                 case Scenes.File:
@@ -212,9 +257,7 @@ namespace ContextMenuManager.Controls
                 case Scenes.UnknownType:
                     scenePath = MENUPATH_UNKNOWN; break;
                 case Scenes.CustomExtension:
-                    bool isLnk = CurrentExtension?.ToLower() == ".lnk";
-                    if(isLnk) scenePath = GetOpenModePath(".lnk");
-                    else scenePath = GetSysAssExtPath(CurrentExtension);
+                    customExtensionPaths = CustomExtensionNavigation.GetMenuPaths(CurrentExtension, out scenePath, out _);
                     break;
                 case Scenes.PerceivedType:
                     scenePath = GetSysAssExtPath(CurrentPerceivedType); break;
@@ -271,9 +314,12 @@ namespace ContextMenuManager.Controls
                 case Scenes.DirectoryType:
                 case Scenes.CustomRegPath:
                     this.InsertItem(new SelectItem(Scene), 0);
-                    if(Scene == Scenes.CustomExtension && CurrentExtension != null)
+                    if(customExtensionPaths != null && CurrentExtension != null)
                     {
-                        this.LoadItems(GetOpenModePath(CurrentExtension));
+                        foreach(string path in customExtensionPaths)
+                        {
+                            if(!string.Equals(path, scenePath, StringComparison.OrdinalIgnoreCase)) this.LoadItems(path);
+                        }
                         this.InsertItem(new SelectItem(Scenes.CustomExtensionPerceivedType), 1);
                     }
                     break;
@@ -647,6 +693,11 @@ namespace ContextMenuManager.Controls
             public SelectItem(Scenes scene)
             {
                 this.Scene = scene;
+                if(scene == Scenes.CustomExtension)
+                {
+                    this.SetStyle(ControlStyles.Selectable, true);
+                    this.TabStop = true;
+                }
                 this.AddCtr(BtnSelect);
                 this.SetTextAndTip();
                 this.SetImage();
@@ -724,7 +775,9 @@ namespace ContextMenuManager.Controls
                 switch(Scene)
                 {
                     case Scenes.CustomExtension:
-                        dlg = new FileExtensionDialog
+                        ShellList list = (ShellList)this.Parent;
+                        list.RefreshCustomExtensionCandidates();
+                        dlg = new FileExtensionDialog(list.customExtensions ?? new string[0])
                         {
                             Selected = CurrentExtension?.Substring(1)
                         };
@@ -801,8 +854,7 @@ namespace ContextMenuManager.Controls
                 switch(Scene)
                 {
                     case Scenes.CustomExtension:
-                        CurrentExtension = dlg.Selected;
-                        this.RefreshList();
+                        ((ShellList)this.Parent).SwitchCustomExtension(dlg.Selected);
                         break;
                     case Scenes.PerceivedType:
                         CurrentPerceivedType = PerceivedTypes[dlg.SelectedIndex];

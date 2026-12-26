@@ -126,6 +126,12 @@
     <ApplicationManifest>Properties\App.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net40">
+      <Version>1.0.3</Version>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
     <Reference Include="PresentationFramework" />
     <Reference Include="System" />
     <Reference Include="System.Core" />
@@ -167,6 +173,8 @@
       <SubType>Component</SubType>
     </Compile>
     <Compile Include="Methods\AppConfig.cs" />
+    <Compile Include="Methods\CustomExtensionNavigation.cs" />
+    <Compile Include="Methods\CustomExtensionNavigationSelector.cs" />
     <Compile Include="BluePointLilac.Methods\FormExtension.cs" />
     <Compile Include="BluePointLilac.Methods\MessageBoxEx.cs" />
     <Compile Include="BluePointLilac.Methods\ToolTipBox.cs" />
@@ -476,12 +484,14 @@
     <PreBuildEvent>
     </PreBuildEvent>
   </PropertyGroup>
-  <PropertyGroup>
-    <PostBuildEvent>mkdir $(TargetDir)\Config\Languages
-mkdir $(TargetDir)\Config\Dictionaries\Web
-xcopy $(ProjectDir)\Properties\Resources\Texts\AppLanguageDic.ini $(SolutionDir)\Languages\zh-CN.ini /y
-xcopy $(SolutionDir)\Languages $(TargetDir)\config\Languages /y
-xcopy $(ProjectDir)\Properties\Resources\Texts $(TargetDir)\Config\Dictionaries\Web /y
-del $(TargetDir)\Config\Dictionaries\Web\AppLanguageDic.ini</PostBuildEvent>
-  </PropertyGroup>
+  <Target Name="CopyConfigFiles" AfterTargets="Build">
+    <MakeDir Directories="$(TargetDir)Config\Languages;$(TargetDir)Config\Dictionaries\Web" />
+    <Copy SourceFiles="$(ProjectDir)Properties\Resources\Texts\AppLanguageDic.ini" DestinationFiles="$(TargetDir)Config\Languages\zh-CN.ini" />
+    <Copy SourceFiles="@(OtherLanguageFiles)" DestinationFolder="$(TargetDir)Config\Languages" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(WebDictionaryFiles)" DestinationFolder="$(TargetDir)Config\Dictionaries\Web" SkipUnchangedFiles="true" />
+  </Target>
+  <ItemGroup>
+    <OtherLanguageFiles Include="$(MSBuildProjectDirectory)\..\languages\*" Exclude="$(MSBuildProjectDirectory)\..\languages\zh-CN.ini" />
+    <WebDictionaryFiles Include="$(MSBuildProjectDirectory)\Properties\Resources\Texts\*" Exclude="$(MSBuildProjectDirectory)\Properties\Resources\Texts\AppLanguageDic.ini" />
+  </ItemGroup>
 </Project>
